@@ -22,7 +22,7 @@
 </style>
 </head>
 <body>
-<header class="topbar"><div class="brand"><div class="mark"><span></span><span></span></div><div><strong>Chat Studio</strong><small>聊天剧本工坊 · 大容量独立版 v5</small></div></div><div class="top-actions"><span id="saveStatus">本地保存</span><label class="quiet file-button">导入项目<input type="file" id="projectFile" aria-label="选择项目备份文件"></label><button id="saveProject" class="quiet">备份项目</button><button id="newProject" class="quiet danger">新建</button></div></header>
+<header class="topbar"><div class="brand"><div class="mark"><span></span><span></span></div><div><strong>Chat Studio</strong><small>聊天剧本工坊 · 大容量独立版 v6</small></div></div><div class="top-actions"><span id="saveStatus">本地保存</span><label class="quiet file-button">导入项目<input type="file" id="projectFile" aria-label="选择项目备份文件"></label><button id="saveProject" class="quiet">备份项目</button><button id="newProject" class="quiet danger">新建</button></div></header>
 <main><section class="workspace">
 <div class="sectiontop"><div><h1>聊天剧本</h1><p>一次粘贴所有对话，自动识别日期、时间与角色。</p></div><span id="messageCount" class="count">0 条消息</span></div>
 <div class="panel editor"><div class="panelhead"><div class="panel-title">批量导入</div><div class="mini-actions"><label class="plain file-button">导入 TXT<input type="file" id="textFile" aria-label="选择 TXT 剧本"></label><button id="sample" class="plain">载入示例</button></div></div><textarea id="script" spellcheck="false" placeholder="/date 4月16日&#10;[12:16] Me: 你好&#10;[12:18] 朋友: 你好呀"></textarea><div class="editorfoot"><span id="parseInfo">自动更新预览</span><button id="apply" class="primary">更新预览</button></div><details id="imageMessages"><summary>插入图片消息</summary><form id="imageMessageForm"><label>发送人<input id="imageSender" list="imageSenderNames" required maxlength="70" placeholder="选择或输入角色名"><datalist id="imageSenderNames"></datalist></label><label>发送时间<input id="imageTime" type="time" required></label><label class="image-caption">附言（可选）<input id="imageCaption" maxlength="500" placeholder="不填则只发送图片"></label><div class="image-picker-row"><div class="image-draft-preview" id="imageDraftPreview" hidden><img id="imageDraftThumb" alt="待发送图片预览"><span id="imageDraftName"></span></div><button id="chooseMessageImage" type="button" class="secondary">选择照片</button><button id="clearMessageImage" type="button" class="quiet" hidden>移除</button><small id="imageDraftStatus" class="upload-status" role="status" aria-live="polite" hidden></small></div><button id="insertMessageImage" type="submit" class="primary" disabled>添加图片消息到末尾</button></form><p class="image-form-hint">保留原图清晰度，可移动对应消息行调整位置。旧图片若已压缩，请重新上传原图。</p></details><details id="calls"><summary>插入通话记录</summary><form id="callForm"><label>发起人<input id="caller" list="callNames" required maxlength="70" placeholder="角色名"><datalist id="callNames"></datalist></label><label>开始时间<input type="time" id="callTime" required></label><label>类型<select id="callType"><option value="">语音通话</option><option value="video ">视频通话</option></select></label><label>状态<select id="callState"><option value="">已接通</option><option value="missed">未接听</option><option value="cancelled">已取消</option></select></label><label>时长（分:秒）<input id="callLength" value="46:00" required></label><button class="primary">添加到末尾</button></form></details><details><summary>支持的剧本格式</summary><pre>/date 4月16日
@@ -153,8 +153,7 @@ function cleanRoleLibrary(data){
  const result=Object.create(null);
  if(!data||typeof data!=='object'||Array.isArray(data))return result;
  for(const [name,item] of Object.entries(data)){
-  if(!name.trim()||name.length>70||/[:：
-]/.test(name)||!item||typeof item!=='object')continue;
+  if(!name.trim()||name.length>70||/[:：\r\n]/.test(name)||!item||typeof item!=='object')continue;
   const nickname=typeof item.nickname==='string'?item.nickname:'',avatar=typeof item.avatar==='string'?item.avatar:'';
   result[name]={nickname,avatar};
  }
@@ -183,8 +182,7 @@ function useLibraryRole(n,item){
  if(present&&(existing.nickname!==item.nickname||existing.avatar!==item.avatar)&&(existing.nickname||existing.avatar)&&!confirm('使用已保存资料会替换此角色当前的昵称与头像。继续吗？'))return;
  invalidateUpload({kind:'role',id:n});state.names[n]=item.nickname;state.avatars[n]=item.avatar;
  const editor=$('script');
- if(!present){editor.value=(editor.value.trim()?editor.value.trimEnd()+'
-':'')+n+': ';clearTimeout(editor._t);update(true);editor.focus();editor.setSelectionRange(editor.value.length,editor.value.length);editor.scrollTop=editor.scrollHeight;toast('已插入角色，继续输入消息')}
+ if(!present){editor.value=(editor.value.trim()?editor.value.trimEnd()+'\n':'')+n+': ';clearTimeout(editor._t);update(true);editor.focus();editor.setSelectionRange(editor.value.length,editor.value.length);editor.scrollTop=editor.scrollHeight;toast('已插入角色，继续输入消息')}
  else{update(false);toast('已应用已保存的角色资料')}
 }
 function renderRoleLibrary(){
@@ -254,17 +252,14 @@ function parse(text){
  const out=[],people=[],errors=[];let lastTime='',lastDate='',pending=null;
  const add=m=>{out.push(m);if(m.name&&!people.includes(m.name))people.push(m.name)};
  const date=d=>{if(d!==lastDate){add({type:'date',text:d});lastDate=d}};
- function msg(name,body,time,i){name=name.trim();if(time)lastTime=time.trim();let type='text',content=body.replace(/^\\//,'/');const call=parseCall(body);if(call)type='call';else if(body.startsWith('/voice ')){type='voice';content=body.slice(7)}else if(body.startsWith('/image')){type='image';content=body.slice(6).trim()}else if(body.startsWith('/file ')){type='file';content=body.slice(6)}else if(body.startsWith('/link ')){type='link';content=body.slice(6)}else if(body.startsWith('/reply ')){type='reply';content=body.slice(7)}else if(body.startsWith('/edited ')){type='edited';content=body.slice(8)}else if(body==='/deleted'){type='deleted';content='此消息已撤回'}else if(body==='/typing'){type='typing';content='正在输入…'}
+ function msg(name,body,time,i){name=name.trim();if(time)lastTime=time.trim();let type='text',content=body.replace(/^\\\//,'/');const call=parseCall(body);if(call)type='call';else if(body.startsWith('/voice ')){type='voice';content=body.slice(7)}else if(body.startsWith('/image')){type='image';content=body.slice(6).trim()}else if(body.startsWith('/file ')){type='file';content=body.slice(6)}else if(body.startsWith('/link ')){type='link';content=body.slice(6)}else if(body.startsWith('/reply ')){type='reply';content=body.slice(7)}else if(body.startsWith('/edited ')){type='edited';content=body.slice(8)}else if(body==='/deleted'){type='deleted';content='此消息已撤回'}else if(body==='/typing'){type='typing';content='正在输入…'}
  let id=String(i);
  if(type==='image'){const marker=content.match(/^\{(img_[A-Za-z0-9_-]{12,64})\}(?:\s+|$)/);if(marker){id=marker[1];content=content.slice(marker[0].length).trim()}}
  add({type,name,call,text:content,time:lastTime,id})}
- text.split(/
-?
-/).forEach((raw,i)=>{
+ text.split(/\r?\n/).forEach((raw,i)=>{
   if(!raw.trim())return;const line=raw.trim();
   if(pending){msg(pending.name,line,pending.time,pending.i);pending=null;return}
-  if(/^\s+/.test(raw)&&out.length&&out.at(-1).name){out.at(-1).text+='
-'+line;return}
+  if(/^\s+/.test(raw)&&out.length&&out.at(-1).name){out.at(-1).text+='\n'+line;return}
   let m=line.match(/^(?:\/date\s+|Date\s*[:：]\s*)(.+)$/i);if(m){date(m[1]);return}
   m=line.match(/^(?:\/system\s+|System\s*[:：]\s*)(.+)$/i);if(m){add({type:'system',text:m[1]});return}
   m=line.match(/^Reaction\s*[:：]\s*(.+)$/i);if(m){if(out.length&&out.at(-1).name)out.at(-1).reaction=m[1];else errors.push(i+1);return}
@@ -389,8 +384,7 @@ function update(reset=false){state.script=$('script').value;const parsed=parse(s
 function schedulePreview(){clearTimeout(renderTimer);renderTimer=setTimeout(render,70)}
 const W=390;let measure=document.createElement('canvas').getContext('2d');const font=(size,weight=400)=>weight+' '+size+'px -apple-system,BlinkMacSystemFont,"Helvetica Neue","PingFang SC","Microsoft YaHei","Noto Sans SC",Arial,sans-serif';
 function graphemes(str){return typeof Intl.Segmenter==='function'?Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(str),a=>a.segment):Array.from(str)}
-function wrap(str,max,size){measure.font=font(size);let lines=[];for(const line of String(str??'').split('
-')){let buf='';for(const ch of graphemes(line)){if(buf&&measure.measureText(buf+ch).width>max){lines.push(buf);buf=ch}else buf+=ch}lines.push(buf)}return lines.length?lines:['']}
+function wrap(str,max,size){measure.font=font(size);let lines=[];for(const line of String(str??'').split('\n')){let buf='';for(const ch of graphemes(line)){if(buf&&measure.measureText(buf+ch).width>max){lines.push(buf);buf=ch}else buf+=ch}lines.push(buf)}return lines.length?lines:['']}
 function widthOf(lines,size){measure.font=font(size);return Math.max(...lines.map(s=>measure.measureText(s).width),0)}
 const CROP_PRESET_HEIGHT=1583*W/1080;
 function isLong(){return state.ratio==='long'&&state.crop!=='fixed'}
@@ -410,8 +404,7 @@ function buildBlocks(){return state.theme==='green'?buildGreenBlocks():state.the
 function glassMetrics(){let fs=(Number(state.fontSize)||14)+1.6;return {fs,lh:fs*1.24,padX:14,padY:8.5,nameH:16}}
 function wrapGlass(str,max,size){
  measure.font=font(size);let result=[];
- for(const row of String(str??'').split('
-')){
+ for(const row of String(str??'').split('\n')){
   const tokens=[];for(const ch of graphemes(row)){if(/^[A-Za-z0-9_.@'’-]$/.test(ch)&&tokens.length&&/^[A-Za-z0-9_.@'’-]+$/.test(tokens.at(-1)))tokens[tokens.length-1]+=ch;else tokens.push(ch)}let buf='';
   for(const token of tokens){
    if(measure.measureText(buf+token).width<=max){buf+=token;continue}
@@ -445,8 +438,7 @@ function buildGlassBlocks(){
   if(voice){text='';extra=36}
   if(kind==='image'){image=photo(state.media[m.id]);imageBox=messageImageBox(image,max-14);extra=imageBox.h+(text?7:0)}
   if(kind==='reply'){let parts=m.text.split(/\s*\|\s*/);quote=parts.shift()||'';text=parts.join(' | ');extra=36}
-  if(card)text=m.text.replaceAll(' | ','
-');
+  if(card)text=m.text.replaceAll(' | ','\n');
   const cardPad=card?34:0,lines=(voice||kind==='call'||kind==='image'&&!text)?[]:wrapGlass(text,inner-cardPad,fs),status=kind==='edited'?'已编辑':kind!=='call'&&me&&idx===lastMsg?'已送达':'';
   let allowance=extra+(showName?nameH:0)+2*padY+(card?12:0)+(status?16:0)+(m.reaction?18:0)+12;
   const maxLines=isLong()?100000:Math.max(1,Math.floor((cap-allowance)/lh));
@@ -476,8 +468,7 @@ function buildGreenBlocks(){
   if(voice){text='';extra=34}
   if(kind==='image'){image=photo(state.media[m.id]);imageBox=messageImageBox(image,max-12);extra=imageBox.h+(text?7:0)}
   if(kind==='reply'){let parts=m.text.split(/\s*\|\s*/);quote=parts.shift()||'';text=parts.join(' | ');extra=36}
-  if(card)text=m.text.replaceAll(' | ','
-');
+  if(card)text=m.text.replaceAll(' | ','\n');
   const cardPad=card?36:0, lines=(voice||kind==='call'||kind==='image'&&!text)?[]:wrap(text,inner-cardPad,fs);
   const hasStamp=state.showTime&&!!m.time, stampWidth=hasStamp?widthOf([m.time],stampFs)+(me?18:0):0, gap=hasStamp?9:0, reactionH=m.reaction?16:0;
   const allowance=extra+(showName?nameH:0)+(hasStamp?stampH:0)+reactionH+2*padY+12+(card?14:0);
@@ -533,8 +524,7 @@ function buildKoreanBlocks(){
   if(kind==='voice'){extra=36;body=''}
   if(kind==='image'){image=photo(state.media[m.id]);imageBox=messageImageBox(image,max-14);extra=imageBox.h+(body?7:0)}
   if(kind==='reply'){const parts=m.text.split(/\s*\|\s*/);quote=parts.shift()||'';body=parts.join(' | ');extra=37}
-  if(card)body=body.replaceAll(' | ','
-');
+  if(card)body=body.replaceAll(' | ','\n');
   const cardPad=card?28:0,lines=kind==='call'||kind==='voice'||kind==='image'&&!body?[]:wrapGlass(body,inner-cardPad,fs);
   const allowance=extra+(showName?nameH:0)+padY*2+(card?12:0)+(m.reaction?19:0)+(kind==='edited'?13:0)+14;
   const chunkSize=isLong()?100000:Math.max(1,Math.floor((cap-allowance)/lh));
@@ -885,15 +875,12 @@ $('chooseMessageImage').onclick=()=>uploadImage({kind:'compose-image'});
 $('clearMessageImage').onclick=clearImageComposer;
 $('imageMessageForm').onsubmit=e=>{
  e.preventDefault();if(!imageDraft||activeUpload({kind:'compose-image'})?.phase==='busy'){toast('请先选择一张照片');return}
- const name=$('imageSender').value.trim(),time=$('imageTime').value,caption=$('imageCaption').value.trim().replace(/[
-]+/g,' ');
- if(!name||/[:：
-]/.test(name)||/^(?:Date|System|Reaction|Unread|未读)$/i.test(name)){toast('请填写有效的角色名');return}
+ const name=$('imageSender').value.trim(),time=$('imageTime').value,caption=$('imageCaption').value.trim().replace(/[\r\n]+/g,' ');
+ if(!name||/[:：\r\n]/.test(name)||/^(?:Date|System|Reaction|Unread|未读)$/i.test(name)){toast('请填写有效的角色名');return}
  if(!/^\d{2}:\d{2}$/.test(time)){toast('请填写发送时间');return}
  const id=newImageId(),editor=$('script'),draft=imageDraft,line='['+time+'] '+name+': /image {'+id+'}'+(caption?' '+caption:'');
  state.media[id]=draft.stored||draft.src;cache.set(draft.stored||draft.src,draft.ready);
- editor.value=(editor.value.trim()?editor.value.trimEnd()+'
-':'')+line;clearTimeout(editor._t);
+ editor.value=(editor.value.trim()?editor.value.trimEnd()+'\n':'')+line;clearTimeout(editor._t);
  clearImageComposer();$('imageCaption').value='';editor.scrollTop=editor.scrollHeight;
  update(true);const saved=saveNow(false);$('imageMessages').open=false;toast(saved?'图片消息已添加':'已添加图片，但本地存储不足，请备份项目');
 };
@@ -911,8 +898,7 @@ $('callForm').onsubmit=e=>{
  const name=$('caller').value.trim(),cmd='/call '+$('callType').value+($('callState').value||$('callLength').value.trim());
  if(!name||/[:：]/.test(name))return toast('请填写不含冒号的角色名');
  if(!parseCall(cmd))return toast('请按 46:00 或 1:05:12 输入时长');
- const el=$('script');el.value=(el.value.trim()?el.value.trimEnd()+'
-':'')+'['+$('callTime').value+'] '+name+': '+cmd;
+ const el=$('script');el.value=(el.value.trim()?el.value.trimEnd()+'\n':'')+'['+$('callTime').value+'] '+name+': '+cmd;
  el.scrollTop=el.scrollHeight;update(true);$('calls').open=false;toast('已添加通话记录');
 };
 </script>
