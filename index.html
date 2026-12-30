@@ -22,7 +22,7 @@
 </style>
 </head>
 <body>
-<header class="topbar"><div class="brand"><div class="mark"><span></span><span></span></div><div><strong>Chat Studio</strong><small>聊天剧本工坊 · 大容量独立版 v10</small></div></div><div class="top-actions"><span id="saveStatus">本地保存</span><label class="quiet file-button">导入项目<input type="file" id="projectFile" aria-label="选择项目备份文件"></label><button id="saveProject" class="quiet">备份项目</button><button id="newProject" class="quiet danger">新建</button></div></header>
+<header class="topbar"><div class="brand"><div class="mark"><span></span><span></span></div><div><strong>Chat Studio</strong><small>聊天剧本工坊 · 大容量独立版 v11</small></div></div><div class="top-actions"><span id="saveStatus">本地保存</span><label class="quiet file-button">导入项目<input type="file" id="projectFile" aria-label="选择项目备份文件"></label><button id="saveProject" class="quiet">备份项目</button><button id="newProject" class="quiet danger">新建</button></div></header>
 <main><section class="workspace">
 <div class="sectiontop"><div><h1>聊天剧本</h1><p>一次粘贴所有对话，自动识别日期、时间与角色。</p></div><span id="messageCount" class="count">0 条消息</span></div>
 <div class="panel editor"><div class="panelhead"><div class="panel-title">批量导入</div><div class="mini-actions"><label class="plain file-button">导入 TXT<input type="file" id="textFile" aria-label="选择 TXT 剧本"></label><button id="sample" class="plain">载入示例</button></div></div><textarea id="script" spellcheck="false" placeholder="/date 4月16日&#10;[12:16] Me: 你好&#10;[12:18] 朋友: 你好呀"></textarea><div class="editorfoot"><span id="parseInfo">自动更新预览</span><button id="apply" class="primary">更新预览</button></div><details id="imageMessages"><summary>插入图片消息</summary><form id="imageMessageForm"><label>发送人<input id="imageSender" list="imageSenderNames" required maxlength="70" placeholder="选择或输入角色名"><datalist id="imageSenderNames"></datalist></label><label>发送时间<input id="imageTime" type="time" required></label><label class="image-caption">附言（可选）<input id="imageCaption" maxlength="500" placeholder="不填则只发送图片"></label><div class="image-picker-row"><div class="image-draft-preview" id="imageDraftPreview" hidden><img id="imageDraftThumb" alt="待发送图片预览"><span id="imageDraftName"></span></div><button id="chooseMessageImage" type="button" class="secondary">选择照片</button><button id="clearMessageImage" type="button" class="quiet" hidden>移除</button><small id="imageDraftStatus" class="upload-status" role="status" aria-live="polite" hidden></small></div><button id="insertMessageImage" type="submit" class="primary" disabled>添加图片消息到末尾</button></form><p class="image-form-hint">保留原图清晰度，可移动对应消息行调整位置。旧图片若已压缩，请重新上传原图。</p></details><details id="calls"><summary>插入通话记录</summary><form id="callForm"><label>发起人<input id="caller" list="callNames" required maxlength="70" placeholder="角色名"><datalist id="callNames"></datalist></label><label>开始时间<input type="time" id="callTime" required></label><label>类型<select id="callType"><option value="">语音通话</option><option value="video ">视频通话</option></select></label><label>状态<select id="callState"><option value="">已接通</option><option value="missed">未接听</option><option value="cancelled">已取消</option></select></label><label>时长（分:秒）<input id="callLength" value="46:00" required></label><button class="primary">添加到末尾</button></form></details><details><summary>支持的剧本格式</summary><pre>/date 4月16日
@@ -552,7 +552,11 @@ function paginate(blocks){
  }
  for(let i=0;i<blocks.length;i++){
   const b=blocks[i],need=b.h+(b.kind==='chip'&&blocks[i+1]?blocks[i+1].h:0);
-  if(batch.length&&used+need>cap)finish();
+  if(batch.length&&used+need>cap&&b.kind==='image'&&b.imageBox){
+   const room=cap-used,shrink=b.h-room,newH=b.imageBox.h-shrink;
+   if(room>=170&&newH>=130){const k=newH/b.imageBox.h;b.imageBox={w:Math.max(1,b.imageBox.w*k),h:newH};b.extra=Math.max(0,(b.extra||0)-shrink);b.bubbleH-=shrink;b.h-=shrink;b.width=Math.min(b.width,b.imageBox.w+26)}
+  }
+  if(batch.length&&used+b.h+(b.kind==='chip'&&blocks[i+1]?blocks[i+1].h:0)>cap)finish();
   batch.push(b);used+=b.h;
  }
  if(batch.length||!list.length)finish();
