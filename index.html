@@ -46,7 +46,7 @@ Reaction: ❤️</pre><p>也支持「Name: 消息」「12:16　姓名」后换�
 <div class="panel" id="mediaHero" hidden><div class="panelhead"><div class="panel-title">剧本图片</div></div><div id="media"></div></div>
 </section>
 <aside class="preview" id="preview"><div class="preview-head"><div><h2>实时预览</h2><p id="previewMeta">分页图片 · 高清导出</p></div><button id="expand" class="quiet">全屏预览</button></div><div class="phone-stage"><div class="canvas-wrap"><canvas id="screen" aria-label="聊天截图预览"></canvas></div></div><div class="paging"><button id="prev" aria-label="上一页">‹</button><span id="pageInfo">第 1 / 1 页</span><button id="next" aria-label="下一页">›</button></div><div class="thumbs" id="thumbs"></div><div class="crop-settings"><label for="crop">导出裁剪</label><select id="crop"><option value="none">不裁剪 · 保留原尺寸</option><option value="fixed">固定尺寸 · 1080 × 1583</option><option value="auto">自动裁剪 · 去掉末尾空白</option></select><small id="cropHint">保留当前导出比例，不裁剪。</small></div><div class="export-actions"><button id="exportPage" class="secondary">导出本页 PNG</button><button id="exportAll" class="primary">全部导出 ZIP</button><button id="exportLong" class="primary" title="将所有消息合成一张图片，不改变当前裁剪与分页设置">导出完整长图 PNG</button></div><p class="privacy">已升级 IndexedDB 大容量本地存储，角色库与高清头像可放心保存。</p></aside></main>
-<input type="file" id="imageFile" class="persistent-file-picker" accept="image/*,.heic,.heif" aria-label="选择头像或聊天图片" tabindex="-1"><input type="file" id="textFile" accept=".txt,text/plain" hidden><input type="file" id="projectFile" accept=".json,application/json" hidden><div id="toast" role="status"></div>
+<input type="file" id="imageFile" class="persistent-file-picker" accept="image/*,.heic,.heif" aria-label="选择头像或聊天图片" tabindex="-1"><input type="file" id="textFile" class="persistent-file-picker" accept=".txt,text/plain" aria-label="选择 TXT 剧本" tabindex="-1"><input type="file" id="projectFile" class="persistent-file-picker" accept=".json,.chatstudio.json,application/json" aria-label="选择项目备份文件" tabindex="-1"><div id="toast" role="status"></div>
 <script>
 const GlassOptics=(()=>{
  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -258,7 +258,8 @@ function parse(text){
  let id=String(i);
  if(type==='image'){const marker=content.match(/^\{(img_[A-Za-z0-9_-]{12,64})\}(?:\s+|$)/);if(marker){id=marker[1];content=content.slice(marker[0].length).trim()}}
  add({type,name,call,text:content,time:lastTime,id})}
- text.split(/?
+ text.split(/
+?
 /).forEach((raw,i)=>{
   if(!raw.trim())return;const line=raw.trim();
   if(pending){msg(pending.name,line,pending.time,pending.i);pending=null;return}
@@ -845,11 +846,11 @@ $('prev').onclick=()=>{current--;render()};$('next').onclick=()=>{current++;rend
 $('uploadChatAvatar').onclick=()=>uploadImage({kind:'chat'});$('clearChatAvatar').onclick=()=>{invalidateUpload({kind:'chat'});state.chatAvatar='';evictUnusedImages();syncChatAvatar();saveNow();schedulePreview()};
 $('imageFile').addEventListener('change',()=>{const input=$('imageFile'),file=input.files?.[0],target=pickerTarget;input.value='';pickerTarget=null;if(file&&target)handleImageSelection(file,target)});
 $('imageFile').addEventListener('cancel',()=>{pickerTarget=null;$('imageFile').value=''});
-$('importText').onclick=()=>$('textFile').click();$('textFile').onchange=async()=>{const f=$('textFile').files?.[0];if(f){$('script').value=await f.text();update(true);toast('已导入文本')}$('textFile').value=''};
+$('importText').onclick=()=>{const i=$('textFile');i.value='';try{i.click()}catch{toast('无法打开文件选择器，请在 Safari 中重试。')}};$('textFile').onchange=async()=>{const f=$('textFile').files?.[0];if(f){$('script').value=await f.text();update(true);toast('已导入文本')}$('textFile').value=''};
 $('saveAllRoles').onclick=()=>saveRoleEntries(parse($('script').value).people);
 $('sample').onclick=()=>{if(($('script').value!==SAMPLE&&$('script').value.trim()||state.chatName||state.chatAvatar||state.meName)&&!confirm('载入示例会替换当前剧本及聊天标题信息，保留角色头像和其他设置。继续吗？'))return;clearImageComposer();state.script=SAMPLE;state.owner=SAMPLE_OWNER;state.mode='private';state.chatName='';invalidateUpload({kind:'chat'});state.chatAvatar='';state.meName='';state.statusTime='';syncFields();update(true)};
 $('saveProject').onclick=async()=>{const button=$('saveProject');button.disabled=true;const old=button.textContent;button.textContent='正在备份…';try{const snapshot=clean({...state,script:$('script').value});const media=await portableMedia(snapshot.media);download(new Blob([JSON.stringify({version:1,...snapshot,media,savedRoles:roleLibrary},null,2)],{type:'application/json'}),fileBase()+'.chatstudio.json');toast('项目已备份，包含原图')}catch(e){toast('备份失败：'+(e.message||'原图读取失败'))}finally{button.disabled=false;button.textContent=old}};
-$('loadProject').onclick=()=>$('projectFile').click();$('projectFile').onchange=async()=>{let f=$('projectFile').files?.[0];if(f)try{let data=JSON.parse(await f.text());if(typeof data.script!=='string')throw Error('无有效剧本');if(!confirm('导入将替换当前项目。继续吗？'))return;resetUploads();const imported=cleanRoleLibrary(data.savedRoles),merged=Object.assign(Object.create(null),imported,roleLibrary),rolesOk=!Object.keys(imported).length||persistRoleLibrary(merged);const importedMedia=await importMedia(data.media);state=clean({...data,media:importedMedia});cache.clear();syncFields();update(true);toast(rolesOk?'项目已恢复':'项目已恢复，角色库未能合并，请检查存储空间')}catch(e){toast('项目读取失败：'+e.message)}finally{$('projectFile').value=''}};
+$('loadProject').onclick=()=>{const i=$('projectFile');i.value='';try{i.click()}catch{toast('无法打开文件选择器，请在 Safari 中重试。')}};$('projectFile').onchange=async()=>{let f=$('projectFile').files?.[0];if(f)try{let data=JSON.parse(await f.text());if(typeof data.script!=='string')throw Error('无有效剧本');if(!confirm('导入将替换当前项目。继续吗？'))return;resetUploads();const imported=cleanRoleLibrary(data.savedRoles),merged=Object.assign(Object.create(null),imported,roleLibrary),rolesOk=!Object.keys(imported).length||persistRoleLibrary(merged);const importedMedia=await importMedia(data.media);state=clean({...data,media:importedMedia});cache.clear();syncFields();update(true);toast(rolesOk?'项目已恢复':'项目已恢复，角色库未能合并，请检查存储空间')}catch(e){toast('项目读取失败：'+e.message)}finally{$('projectFile').value=''}};
 $('newProject').onclick=()=>{if(!confirm('新建会清空剧本和聊天设置，保留已有角色头像。继续吗？'))return;resetUploads();let avatars=state.avatars,nick=state.names;state=clean({...DEFAULT(),script:'',owner:'Me',avatars,names:nick,media:{}});evictUnusedImages();syncFields();update(true);toast('已新建空白剧本')};
 syncFields();update(true);initStorageFromDb();
 
